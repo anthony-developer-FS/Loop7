@@ -1,6 +1,6 @@
 # Loop7: MVP design and release roadmap
 
-Status: draft for John's approval · Date: 2026-12-14 · Source: three grilling rounds in the Loop7 project thread (decisions Q1 to Q30) plus the Kintsugi design pick.
+Status: draft for John's approval · Date: 2026-12-14 · Source: four grilling rounds in the Loop7 project thread (decisions Q1 to Q39) plus the Kintsugi design pick.
 
 ## 1. Intent
 
@@ -19,6 +19,7 @@ Loop7 is a web app (and later a desktop app) that helps individuals, and later s
 - A close-sprint flow that handles unfinished work, plus a basic sprint report and a personal on-track meter.
 
 **Non-goals for the MVP** (each has a release slot in section 9)
+- Custom wheels: renaming, adding, removing and reordering phases, starter wheels (v1.5)
 - Teams, invites, roles and separate workspaces (v2.0)
 - The Testing/QA, Deployment, Review & Retro and Design pages (v1.3, v1.4)
 - The desktop app (v1.1)
@@ -64,7 +65,8 @@ Tables (Postgres, all with row-level security; MVP policy: only project members 
 | `project_members` | `project_id`, `user_id`, `role` enum `owner \| scrum_master \| developer \| viewer` | Built now, only `owner` used until v2.0 (Q1, Q21, Q22) |
 | `team_roles` | `project_id`, `label` | Planning page role labels (no accounts) |
 | `sprints` | `project_id`, `number`, `goal`, `start_date`, `end_date`, `status` `planned \| active \| closed`, `closed_at` | One active sprint per project |
-| `sprint_phase_state` | `sprint_id`, `phase` enum (7), `manual_done`, `done_at` | Manual override per phase (Q16) |
+| `wheel_phases` | `project_id`, `name`, `short_name`, `color`, `position`, `page_type` `checklist \| board \| item_list \| docs \| feedback`, `preset_key` (e.g. `planning`, `requirements`, `development`), `is_work_phase`, `archived_at` | Phases are data, not code (Q31). Every project is seeded with Classic 7. Exactly one `is_work_phase` per project. Not editable in the UI until v1.5 |
+| `sprint_phase_state` | `sprint_id`, `phase_id` (→ `wheel_phases`), `manual_done`, `done_at` | Manual override per phase (Q16) |
 | `epics` | `project_id`, `title`, `description`, `position` | |
 | `stories` | `project_id`, `epic_id`, `sprint_id` (null = backlog), `title`, `description`, `points` (nullable; 1, 2, 3, 5, 8, 13), `status`, `assignee_id`, `carryover_count`, `split_from_story_id`, `position` | Points optional (Q25) |
 | `acceptance_criteria` | `story_id`, `text`, `met`, `position` | |
@@ -75,7 +77,7 @@ Tables (Postgres, all with row-level security; MVP policy: only project members 
 
 ## 6. Phase progress (what fills each wheel segment)
 
-Each segment's fill = its automatic progress, or 100% when `manual_done` is set (Q16).
+Each segment's fill = its automatic progress, or 100% when `manual_done` is set (Q16). The progress engine looks up each phase's `preset_key` (and from v1.5 its `page_type`), never a hard-coded phase name, and nothing assumes exactly 7 segments (Q31).
 
 | Phase | MVP automatic rule |
 |---|---|
@@ -87,7 +89,7 @@ Each segment's fill = its automatic progress, or 100% when `manual_done` is set 
 | Deployment | Manual only (v1.3) |
 | Review & Retro | Manual only, and set to done automatically when the sprint closes (v1.4) |
 
-Sprint progress in the wheel center = the average of the 7 segments. The thin outer ring = overall project progress (done story points, or issues, ÷ all).
+Sprint progress in the wheel center = the average of all the wheel's segments. The thin outer ring = overall project progress (done story points, or issues, ÷ all).
 
 ## 6a. Core rules (builder's calls, marked for John to check)
 
@@ -126,6 +128,14 @@ These came out of the builder review. Each is Claude's call, not something John 
 - **PDF export (v1.1, Q27).**
 - **Desktop (v1.1, Q13):** Tauri shell for Windows, macOS and Linux, installers on GitHub Releases, sign-in through the system browser with a deep link back.
 - **AI help (later, Q5):** draft stories from the goal, retro summaries.
+- **Custom wheels (v1.5, Q31 to Q39):** for teams that don't run the classic 7 phases.
+  - **What can change (Q32):** rename and recolor phases; add, remove and reorder them, from 3 to 12 phases. One wheel per project.
+  - **Page types (Q33):** every phase page is one of 5 building blocks: **Checklist**, **Board** (Kanban), **Item list** with custom fields, **Docs and links**, and **Feedback** (retro style). By v1.4 the 7 built-in pages are rebuilt as presets of these types: Planning is a Checklist plus project fields, Requirements an Item list of stories, Development a Board, Testing/QA an Item list with severity and status, Deployment a Checklist with release notes, Review & Retro a Feedback page, and Design a Docs and links page. A custom phase picks a type and gets the same polished page. No freeform page builder.
+  - **Fill rule per type (Q34):** Checklist is items ticked, Board is cards done, Item list is items closed, and Docs and Feedback are manual. The manual override stays for all.
+  - **Starter wheels (Q35):** at project creation, pick **Classic 7** (default), **DevOps loop** (Plan, Code, Build, Test, Release, Deploy, Operate, Monitor), **Design sprint** (Understand, Sketch, Decide, Prototype, Test), **Kanban flow** (Backlog, Ready, In progress, Review, Done) or **Blank**, then edit. "Save my wheel as a template" comes later.
+  - **Editing a live project (Q36):** wheel edits apply only between sprints. Closed sprints keep their frozen snapshot, which stores the phase list it had. Removing a phase that holds work asks where to move the work, or archives it. Nothing is deleted silently.
+  - **Work phase (Q37):** exactly one Board phase per wheel is the work phase that carryover, the on-track meter and reports use. Presets set it, and the editor refuses a wheel without one.
+  - **Who can edit (Q38):** the owner until v2.0, then Owner/Admin and Scrum Master.
 
 ## 9. Release roadmap (2-week sprints)
 
@@ -141,10 +151,11 @@ These came out of the builder review. Each is Claude's call, not something John 
 | 7 | **v1.0 MVP** | Hardening: accessibility audit, performance, security review, e2e coverage of the core flow, production deploy via `deploy` |
 | 8 | **v1.1** | Tauri desktop app, PDF export of reports |
 | 9 | **v1.2** | Team performance score report, project on-track projection |
-| 10 to 11 | **v1.3** | Testing/QA page (test cases, bugs, severity, links to tasks), Deployment page (release notes, checklists, environment details) |
+| 10 to 11 | **v1.3** | Built on the shared page types (Q33): Testing/QA page (test cases, bugs, severity, links to tasks), Deployment page (release notes, checklists, environment details) |
 | 12 to 13 | **v1.4** | Review & Retro page (feedback, lessons, action items that carry into the next sprint), Design page (file uploads and links, architecture docs) |
-| 14 to 16 | **v2.0 Teams** | Invites, the 4 roles, role-based workspaces, per-role RLS, private individual metrics |
-| Later | | AI help, offline sync, custom roles, Confluence report publishing, Google sign-in |
+| 14 to 16 | **v1.5 Custom wheels** | Wheel editor (rename, recolor, add, remove, reorder, 3 to 12 phases), the 5 page types for custom phases, starter wheels, work-phase rule, between-sprint edits with move-or-archive |
+| 17 to 19 | **v2.0 Teams** | Invites, the 4 roles, role-based workspaces, per-role RLS, private individual metrics |
+| Later | | Save a wheel as a reusable template, AI help, offline sync, custom roles, Confluence report publishing, Google sign-in |
 
 Each sprint ends with: Jira sprint closed, Confluence release notes, the feature list, data flow doc and test checklist updated, and a PR from `development` to `main` for staging.
 
